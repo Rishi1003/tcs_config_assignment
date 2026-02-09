@@ -1,0 +1,108 @@
+version: "3.9"
+
+# Development version with live reloading and detailed logging
+# Usage: docker-compose -f docker-compose.dev.yml up
+
+services:
+  eureka-server:
+    container_name: eureka-server-dev
+    build:
+      context: .
+      dockerfile: eureka-server/Dockerfile
+    ports:
+      - "8761:8761"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - JAVA_OPTS=-Xmx512m -Xms256m
+    volumes:
+      - ./eureka-server/src:/app/eureka-server/src
+    networks:
+      - microservices-network-dev
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  config-server:
+    container_name: config-server-dev
+    build:
+      context: .
+      dockerfile: config-server/Dockerfile
+    ports:
+      - "8888:8888"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server-dev:8761/eureka/
+      - JAVA_OPTS=-Xmx512m -Xms256m
+    depends_on:
+      - eureka-server
+    volumes:
+      - ./config-server/src:/app/config-server/src
+      - ../microservices-config-repo:/config-repo
+    networks:
+      - microservices-network-dev
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  user-service:
+    container_name: user-service-dev
+    build:
+      context: .
+      dockerfile: user-service/Dockerfile
+    ports:
+      - "8081:8081"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server-dev:8761/eureka/
+      - SPRING_CLOUD_CONFIG_URI=http://config-server-dev:8888
+      - JAVA_OPTS=-Xmx512m -Xms256m
+    depends_on:
+      - eureka-server
+      - config-server
+    volumes:
+      - ./user-service/src:/app/user-service/src
+      - user-service-dev-data:/app/data
+    networks:
+      - microservices-network-dev
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api-gateway:
+    container_name: api-gateway-dev
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=dev
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server-dev:8761/eureka/
+      - SPRING_CLOUD_CONFIG_URI=http://config-server-dev:8888
+      - JAVA_OPTS=-Xmx512m -Xms256m
+    depends_on:
+      - eureka-server
+      - config-server
+      - user-service
+    volumes:
+      - ./api-gateway/src:/app/api-gateway/src
+    networks:
+      - microservices-network-dev
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  microservices-network-dev:
+    driver: bridge
+
+volumes:
+  user-service-dev-data:
